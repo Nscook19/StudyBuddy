@@ -1,0 +1,62 @@
+# StudyBuddy — Teammate Quick Setup
+
+Run these commands in **PowerShell**. Install Git, Docker Desktop, AWS CLI, Terraform, Python/uv, and Node.js first.
+
+## 1. Get the project
+
+```powershell
+git clone https://github.com/Nscook19/StudyBuddy.git
+cd StudyBuddy
+```
+
+## 2. Run it locally
+
+Start Docker Desktop, then:
+
+```powershell
+docker compose up --build -d
+docker compose ps
+```
+
+Open **http://localhost:5173**.
+
+```powershell
+Invoke-RestMethod http://localhost:8080/health
+```
+
+To stop it:
+
+```powershell
+docker compose down
+```
+
+## 3. Check AWS access
+
+Use the AWS credentials/profile provided by your teammate. **Do not put keys in GitHub or commit them.**
+
+```powershell
+aws configure --profile studybuddy
+$env:AWS_PROFILE = "studybuddy"
+aws sts get-caller-identity
+```
+
+If you received temporary credentials instead, follow those instructions rather than `aws configure`.
+
+## 4. Inspect Terraform (do NOT deploy/destroy)
+
+```powershell
+cd terraform
+terraform init
+terraform validate
+terraform state list
+terraform output
+terraform plan -var="domain_prefix=studybuddy-nscook19-2026"
+```
+
+The domain prefix was used previously; confirm it's still current. **Do not run `terraform apply` or `terraform destroy` without coordinating**, since this is shared infrastructure.
+
+## 5. Show GitHub Actions for the demo
+
+Open **https://github.com/Nscook19/StudyBuddy/actions** and find a successful workflow run that builds/pushes a Docker image to ECR. If none exists, this still needs to be completed.
+
+Your demo sections: **AWS architecture**, **Terraform/GitHub Actions**, and **challenges/lessons learned**.
