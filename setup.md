@@ -1,4 +1,4 @@
-# StudyBuddy — Teammate Quick Setup
+# StudyBuddy — Quick Setup
 
 Run these commands in **PowerShell**. Install Git, Docker Desktop, AWS CLI, Terraform, Python/uv, and Node.js first.
 
@@ -40,8 +40,6 @@ $env:AWS_PROFILE = "studybuddy"
 aws sts get-caller-identity
 ```
 
-If you received temporary credentials instead, follow those instructions rather than `aws configure`.
-
 ## 4. Inspect Terraform (do NOT deploy/destroy)
 
 ```powershell
@@ -59,4 +57,4 @@ The domain prefix was used previously; confirm it's still current. **Do not run 
 
 Open **https://github.com/Nscook19/StudyBuddy/actions** and find a successful workflow run that builds/pushes a Docker image to ECR. If none exists, this still needs to be completed.
 
-Your demo sections: **AWS architecture**, **Terraform/GitHub Actions**, and **challenges/lessons learned**.
+Remaining demo sections: **AWS architecture**, **Terraform/GitHub Actions**, and **challenges/lessons learned**.
