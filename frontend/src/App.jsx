@@ -24,6 +24,10 @@ export default function App() {
   const [index, setIndex] = useState(0)
   const [flipped, setFlipped] = useState(false)
   const [known, setKnown] = useState([])
+  const [savedDecks, setSavedDecks] = useState([])
+  const [savedLoading, setSavedLoading] = useState(false)
+  const [savedError, setSavedError] = useState('')
+  const [saving, setSaving] = useState(false)
   const fileInput = useRef(null)
 
   useEffect(() => {
@@ -51,6 +55,65 @@ export default function App() {
     return () => { active = false }
   }, [])
 
+  useEffect(() => {
+    if (!authUser) return
+    let active = true
+    setSavedLoading(true)
+    setSavedError('')
+    async function loadSavedDecks() {
+      try {
+        const token = await getAccessToken()
+        if (!token) throw new Error('Please sign in again.')
+        const response = await fetch('/api/decks', {
+          headers: { Authorization: `Bearer ${token}` },
+        })
+        if (!response.ok) throw new Error('Could not load saved decks.')
+        const result = await response.json()
+        if (active) setSavedDecks(result)
+      } catch (err) {
+        if (active) setSavedError(err.message)
+      } finally {
+        if (active) setSavedLoading(false)
+      }
+    }
+    loadSavedDecks()
+    return () => { active = false }
+  }, [authUser])
+
+  function openDeck(item) {
+    setDeck(item)
+    setIndex(0)
+    setFlipped(false)
+    setKnown([])
+    setError('')
+  }
+
+  async function saveDeck() {
+    if (!authUser || !deck || deck.deck_id || saving) return
+    setSaving(true)
+    setError('')
+    try {
+      const token = await getAccessToken()
+      if (!token) throw new Error('Please sign in again.')
+      const response = await fetch('/api/decks', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ title: deck.title, cards: deck.cards }),
+      })
+      const result = await response.json()
+      if (!response.ok) throw new Error(typeof result.detail === 'string' ? result.detail : 'Could not save deck.')
+      setDeck(old => ({ ...old, ...result }))
+      setSavedDecks(old => [...old.filter(item => item.deck_id !== result.deck_id), result])
+    } catch (err) {
+      setError(err.message || 'Could not save deck.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
   async function handleSignIn() {
     setAuthError('')
     try {
@@ -66,6 +129,9 @@ export default function App() {
       await signOutUser()
       setAuthUser(null)
       setDeck(null)
+      setSavedDecks([])
+      setSavedError('')
+      setError('')
     } catch (err) {
       setAuthError(err.message || 'Could not sign out.')
     }
@@ -132,7 +198,7 @@ export default function App() {
           {authLoading ? <span className="account-name">Checking sign-in…</span> : authUser ? (
             <>
               <span className="account-name">Signed in as {authUser.email || authUser.userId}</span>
-              <button type="button" className="auth-button" onClick={handleSignOut}>Sign out</button>
+              <button type="button" className="auth-button" disabled={saving || busy} onClick={handleSignOut}>Sign out</button>
             </>
           ) : authConfigured ? (
             <button type="button" className="auth-button" onClick={handleSignIn}>Sign in / Sign up</button>
@@ -196,12 +262,27 @@ export default function App() {
             <button className="primary-action" disabled={busy} type="submit">{busy ? 'Creating your flashcards…' : '✦ Generate flashcards'} <span aria-hidden="true">→</span></button>
             <p className="privacy-note">{busy ? 'Qwen is generating your cards locally. This can take a few minutes.' : authUser ? 'Powered by a locally hosted AI model.' : 'Sign in with Cognito to generate flashcards.'}</p>
           </form>
+          {authUser && (
+            <section className="creator">
+              <div className="form-heading"><div><h2>Saved decks</h2><p>Continue studying your saved flashcards.</p></div></div>
+              {savedLoading && <p>Loading saved decks…</p>}
+              {savedError && <p role="alert" className="error">{savedError}</p>}
+              {!savedLoading && !savedError && savedDecks.length === 0 && <p>No saved decks yet.</p>}
+              {savedDecks.map(item => (
+                <div key={item.deck_id}>
+                  <button type="button" className="secondary-action" disabled={busy} onClick={() => openDeck(item)}>
+                    {item.title} · {item.cards.length} cards
+                  </button>
+                </div>
+              ))}
+            </section>
+          )}
           <footer className="footer-copy">Made for better study sessions. One card at a time.</footer>
         </main>
       ) : (
         <main className="study-workspace">
           <div className="study-header">
-            <button type="button" className="back-link" onClick={() => { setDeck(null); setError('') }}>← Create another deck</button>
+            <button type="button" className="back-link" disabled={saving} onClick={() => { setDeck(null); setError('') }}>← Create another deck</button>
             <span className="step-pill">02 / Study</span>
           </div>
           <div className="study-title"><span className="eyebrow">READY TO STUDY</span><h1>{deck.title || 'Your flashcards'}</h1><p>{deck.count} flashcards generated {deck.recommended ? '· AI-selected count' : ''}</p>{deck.message && <p className="privacy-note" role="status">{deck.message}</p>}</div>
@@ -221,7 +302,11 @@ export default function App() {
             <button className="study-secondary" type="button" disabled={index === deck.cards.length - 1} onClick={next}>Next →</button>
           </div>
           <div className="study-bottom"><span>{known.length} / {deck.count} learned this session</span><button type="button" onClick={() => { setIndex(0); setFlipped(false); setKnown([]) }}>Restart session ↻</button></div>
-          <p className="privacy-note">Flashcards are temporary until saved decks arrive in a later milestone. Check AI-generated facts against your notes.</p>
+          <button type="button" className="primary-action" disabled={saving || !!deck.deck_id || savedLoading} onClick={saveDeck}>
+            {deck.deck_id ? 'Deck saved' : saving ? 'Saving…' : 'Save deck'}
+          </button>
+          {error && <div role="alert" className="error">{error}</div>}
+          <p className="privacy-note">Saved decks are available when you sign in again. Study progress resets each session. Check AI-generated facts against your notes.</p>
         </main>
       )}
     </div>
