@@ -1,4 +1,4 @@
-# Milestone 2: React -> FastAPI -> private llama.cpp LLM.
+# React -> FastAPI -> private llama.cpp LLM.
 services:
   backend:
     build: ./backend
@@ -9,6 +9,13 @@ services:
       MODEL_NAME: qwen3-1.7b
       COGNITO_ISSUER: ${COGNITO_ISSUER:-}
       COGNITO_CLIENT_ID: ${COGNITO_CLIENT_ID:-}
+      AWS_PROFILE: studybuddy
+      AWS_REGION: us-east-1
+      AWS_SHARED_CREDENTIALS_FILE: /aws/credentials
+      AWS_CONFIG_FILE: /aws/config
+      DECKS_TABLE: studybuddy-decks
+    volumes:
+      - "${USERPROFILE}/.aws:/aws:ro"
     depends_on:
       llm:
         condition: service_healthy

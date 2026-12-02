@@ -6,18 +6,28 @@ import os
 import socket
 from collections import defaultdict
 from functools import lru_cache
+from uuid import uuid4
+
+import boto3
+from boto3.dynamodb.conditions import Key
+from botocore.exceptions import BotoCoreError, ClientError
 
 import httpx
 import jwt
 from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, UploadFile
 from jwt.exceptions import PyJWKClientConnectionError, PyJWKClientError, PyJWTError
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from pypdf import PdfReader
+
+
 
 LLM_URL = os.environ.get("LLM_URL", "http://llm:8000")
 MODEL_NAME = os.environ.get("MODEL_NAME", "qwen3-1.7b")
 COGNITO_ISSUER = os.environ.get("COGNITO_ISSUER", "").rstrip("/")
 COGNITO_CLIENT_ID = os.environ.get("COGNITO_CLIENT_ID", "")
+
+DECKS_TABLE = os.environ.get("DECKS_TABLE", "studybuddy-decks")
+AWS_REGION = os.environ.get("AWS_REGION", "us-east-1")
 
 app = FastAPI(title="Study Buddy API")
 
@@ -33,7 +43,7 @@ class ChatRequest(BaseModel):
     message: str
 
 
-# Flashcards are temporary until a later milestone adds saved decks.
+# Flashcard generation limits.
 MIN_CARDS = 5
 MAX_CARDS = 20
 CARD_COUNTS = (MIN_CARDS, 10, MAX_CARDS)
@@ -248,6 +258,8 @@ def generate_cards(
     for card in candidates:
         if not is_duplicate_card(card, cards):
             cards.append(card)
+            if len(cards) >= MAX_CARDS:
+                break
     if not cards:
         raise HTTPException(
             status_code=502,
@@ -291,7 +303,7 @@ async def generate(
             raise
         except Exception as err:
             raise HTTPException(status_code=400, detail="Could not read this PDF.") from err
-        label = file.filename
+        label = file.filename[:255]
         source = "\n\n".join(sections)
     elif mode == "notes":
         source = notes.strip()
@@ -327,3 +339,60 @@ async def generate(
         "recommended": requested_count is None,
         "message": message,
     }
+
+
+class Flashcard(BaseModel):
+    question: str = Field(min_length=5, max_length=240)
+    answer: str = Field(min_length=2, max_length=400)
+
+
+class DeckRequest(BaseModel):
+    title: str = Field(min_length=1, max_length=255)
+    cards: list[Flashcard] = Field(min_length=1, max_length=MAX_CARDS)
+
+
+def get_decks_table():
+    return boto3.resource("dynamodb", region_name=AWS_REGION).Table(DECKS_TABLE)
+
+
+@app.post("/decks", status_code=201)
+def save_deck(
+    req: DeckRequest,
+    current_user: str = Depends(get_current_user),
+) -> dict:
+    deck = {
+        "user_id": current_user,
+        "deck_id": str(uuid4()),
+        "title": req.title,
+        "cards": [card.model_dump() for card in req.cards],
+        "count": len(req.cards),
+    }
+    try:
+        get_decks_table().put_item(Item=deck)
+    except (ClientError, BotoCoreError) as err:
+        raise HTTPException(status_code=503, detail="Could not save deck.") from err
+    return deck
+
+
+@app.get("/decks")
+def list_decks(
+    current_user: str = Depends(get_current_user),
+) -> list[dict]:
+    try:
+        table = get_decks_table()
+        params = {
+            "KeyConditionExpression": Key("user_id").eq(current_user),
+            "ConsistentRead": True,
+        }
+        decks = []
+        while True:
+            response = table.query(**params)
+            for deck in response.get("Items", []):
+                deck["count"] = len(deck["cards"])
+                decks.append(deck)
+            if not response.get("LastEvaluatedKey"):
+                break
+            params["ExclusiveStartKey"] = response["LastEvaluatedKey"]
+        return decks
+    except (ClientError, BotoCoreError) as err:
+        raise HTTPException(status_code=503, detail="Could not retrieve saved decks.") from err

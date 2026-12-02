@@ -17,3 +17,6 @@ output "cognito_domain" {
   description = "Hosted login domain used by the React app."
   value       = "https://${aws_cognito_user_pool_domain.this.domain}.auth.${var.region}.amazoncognito.com"
 }
+output "decks_table_name" {
+  value = aws_dynamodb_table.decks.name
+}
