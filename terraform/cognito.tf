@@ -41,7 +41,14 @@ resource "aws_cognito_user_pool_client" "web" {
   allowed_oauth_flows                  = ["code"]
   allowed_oauth_scopes                 = ["openid", "email", "profile"]
   supported_identity_providers         = ["COGNITO"]
-  callback_urls                        = var.callback_urls
-  logout_urls                          = var.logout_urls
-  prevent_user_existence_errors        = "ENABLED"
+
+  callback_urls = distinct(concat(var.callback_urls, [
+    "https://${aws_cloudfront_distribution.studybuddy.domain_name}/"
+  ]))
+
+  logout_urls = distinct(concat(var.logout_urls, [
+    "https://${aws_cloudfront_distribution.studybuddy.domain_name}/"
+  ]))
+
+  prevent_user_existence_errors = "ENABLED"
 }

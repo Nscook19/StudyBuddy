@@ -12,4 +12,5 @@ __pycache__/
 *.tfstate.*
 *.tfvars
 !*.tfvars.example
+*.tfplan
 .DS_Store
