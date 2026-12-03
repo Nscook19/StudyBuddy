@@ -28,7 +28,11 @@ flowchart TD
     Origin["CloudFront VPC Origin"]
     ECR["Amazon ECR"]
     DB["Amazon DynamoDB"]
-    CW["Amazon CloudWatch Logs"]
+    CW["Amazon CloudWatch - Logs and Alarms"]
+    SNS["Amazon SNS - Alerts"]
+    Email["Team Email"]
+    Git["GitHub Actions - Tests and Builds"]
+    OIDC["IAM - GitHub OIDC Role"]
     IAM["AWS IAM Roles"]
 
     subgraph VPC["AWS VPC"]
@@ -57,6 +61,13 @@ flowchart TD
     ECR -->|Container images| ECS
     ECS -->|Container logs| CW
     IAM -.->|Task permissions| ECS
+    Git -->|OIDC authentication| OIDC
+    OIDC -.->|Temporary credentials| Git
+    Git -->|SHA-tagged images| ECR
+    ECS -->|CPU metrics| CW
+    ALB -->|Target health metrics| CW
+    CW -->|Alarm and recovery actions| SNS
+    SNS -->|Email notifications| Email
 ```
 
 ## Request Flow
@@ -72,6 +83,8 @@ flowchart TD
    private Qwen3 model to generate flashcards.
 9. DynamoDB stores saved flashcard decks associated with each user.
 10. CloudWatch Logs collects backend and model container logs.
+11. CloudWatch evaluates ECS CPU and load balancer target health metrics.
+12. SNS sends alarm and recovery notifications to the subscribed email address.
 
 ## AWS Services
 
@@ -84,13 +97,15 @@ flowchart TD
 | Elastic Load Balancing | Routes requests to FastAPI | Provides managed routing and health checks for the backend. |
 | Amazon S3 | Stores the React production build | Static frontend hosting without a dedicated web server. |
 | Amazon CloudFront | HTTPS delivery and private API routing | Provides a single public endpoint for the frontend and backend. |
-| Amazon CloudWatch | Container logging | Centralized AWS-native logging. Alarms are planned for Milestone 7. |
+| Amazon CloudWatch | Container logging and CPU/target health alarms | AWS-native monitoring instead of running a separate monitoring server. |
+| Amazon SNS | Email notifications for CloudWatch alarms | Managed notification delivery instead of building an email alert service. |
 | AWS IAM | Infrastructure and application permissions | Provides scoped permissions without embedding AWS credentials in containers. |
 
 IAM and basic CloudWatch logging are supporting services and are not
 counted independently toward the required nine-service minimum.
 
-Additional monitoring and SNS notifications are planned for Milestone 7.
+CloudWatch qualifies through its configured metric alarms. SNS provides
+notification delivery, bringing the intended qualifying service count to nine.
 
 ## Technology Stack
 
@@ -140,11 +155,36 @@ terraform plan -var="domain_prefix=studybuddy-nscook19-2026"
 Review all Terraform plans before applying changes. Coordinate deployments
 with both project members because the Terraform state is shared.
 
-The backend and LLM container images are currently built and pushed to
-ECR manually. Automated image publishing is planned for Milestone 7.
+The initial backend and LLM images were pushed to ECR manually.
+
+## GitHub Actions Image Publishing
+
+The workflow in `.github/workflows/ci.yml` runs backend tests and a frontend
+build on pull requests and pushes to `main`. On a push to `main`, after both
+checks pass, it assumes a Terraform-managed IAM role through GitHub OIDC,
+builds both container images, and pushes them to ECR with the full commit SHA
+as the tag. No long-lived AWS access keys are required by the workflow.
+
+The existing production deployment uses the `latest` tags. The workflow
+does not overwrite these tags or automatically redeploy ECS. The first
+successful automated publishing run remains to be verified after merge.
 
 The frontend is built with Vite using the production Cognito configuration,
 uploaded to S3, and served through CloudFront.
+
+## Monitoring
+
+Terraform defines two CloudWatch alarms and an SNS email subscription:
+
+- `studybuddy-high-cpu`: average ECS CPU above 80% for five one-minute periods.
+- `studybuddy-unhealthy-targets`: at least one unhealthy ALB target for two one-minute periods.
+- `studybuddy-alerts`: SNS topic for alarm and recovery notifications.
+
+The subscription is confirmed. Both alarms were observed in the OK state.
+A simulated CPU alarm successfully executed the SNS action without disrupting
+the production API. Inbox delivery of the test notification remains to be
+confirmed. Missing metrics are treated as non-breaching, so these alarms
+are not comprehensive outage detection.
 
 ## Security
 
@@ -156,6 +196,7 @@ uploaded to S3, and served through CloudFront.
 - ECS security groups restrict incoming backend traffic.
 - The Qwen3 model is not directly exposed to the internet.
 - ECS uses IAM roles instead of stored AWS access keys.
+- GitHub Actions uses OIDC with a role restricted to the repository main branch.
 - Browser traffic uses HTTPS. Backend origin traffic uses private HTTP.
 
 ## Testing
@@ -166,6 +207,9 @@ uploaded to S3, and served through CloudFront.
 - Production authentication and topic-based flashcard generation passed.
 - Saving and retrieving decks in production passed.
 - Persistence after refresh and signing back in passed.
+- CloudWatch-to-SNS simulated alarm action passed.
+- Production API health passed after the monitoring test.
+- Terraform validation passed and the final plan reported no changes.
 
 Production PDF testing and additional end-to-end validation are planned
 for Milestone 8.
