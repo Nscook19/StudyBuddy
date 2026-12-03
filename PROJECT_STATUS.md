@@ -21,8 +21,7 @@
 | 2 | Live Demo | Nate | Show your application working end-to-end |
 | 3 | Authentication & Persistence | Nate | Demonstrate user login and data persistence |
 | 4 | Architecture Walkthrough | Ilya | Explain your AWS services and how they interact |
-| 5 | Infrastructure & Automation | Ilya | Walk through part of your Terraform and show a GitHub Actions
-run building and pushing your image |
+| 5 | Infrastructure & Automation | Ilya | Walk through part of your Terraform and show a GitHub Actions run building and pushing your image |
 | 6 | Challenges & Learnings | Ilya | Briefly discuss any challenges you faced |
 
 ## Milestone 3
