@@ -50,3 +50,13 @@ output "cloudfront_distribution_id" {
   description = "StudyBuddy CloudFront distribution ID"
   value       = aws_cloudfront_distribution.studybuddy.id
 }
+
+output "github_actions_role_arn" {
+  description = "IAM role assumed by GitHub Actions through OIDC"
+  value       = aws_iam_role.github_actions.arn
+}
+
+output "alerts_topic_arn" {
+  description = "SNS topic for StudyBuddy monitoring alerts"
+  value       = aws_sns_topic.alerts.arn
+}

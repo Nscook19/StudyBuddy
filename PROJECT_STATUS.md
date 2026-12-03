@@ -1,8 +1,8 @@
 # Study Buddy - Project Status
 
-**Last updated:** December 2, 2026
+**Last updated:** December 3, 2026
 
-**Progress:** 6 of 8 milestones implemented; Milestone 6 pending final merge.
+**Progress:** 7 of 8 milestones implemented; Milestone 7 pending merge and final verification.
 
 | # | Milestone | Status |
 |---|---|---|
@@ -11,8 +11,8 @@
 | 3 | Generate and study flashcards from topics, notes, and PDFs | Complete |
 | 4 | Cognito sign-up/login and authenticated requests | Complete |
 | 5 | DynamoDB persistence and per-user decks | Complete |
-| 6 | AWS deployment using Terraform, create architecture diagram and put it in README | Implemented - pending merge |
-| 7 | Image publishing and monitoring | Not started |
+| 6 | AWS deployment using Terraform, create architecture diagram and put it in README | Complete |
+| 7 | Image publishing and monitoring | Implemented - pending merge and verification |
 | 8 | End-to-end validation and final demo | Not started |
 
 | # | Demo Structure | Assigned |
@@ -86,10 +86,25 @@ Milestone 6 deploys StudyBuddy to AWS using Terraform.
 Live application:
 https://d26ysrf97tsalg.cloudfront.net/
 
+Milestone 6 was merged into main.
+
+## Milestone 7
+
+- Terraform-managed GitHub Actions IAM role and scoped ECR publishing policy.
+- Existing GitHub OIDC provider reused; trust restricted to the main branch.
+- CI workflow configured to build and publish both images with commit SHA tags.
+- CloudWatch CPU and unhealthy target alarms deployed.
+- SNS alert topic and confirmed email subscription deployed.
+- Both alarms observed in the OK state.
+- Simulated CPU alarm successfully executed the SNS action.
+- Production API health check passed after the test.
+- Terraform validation passed; final plan reported no changes.
+
 ### Remaining Work
 
-- Automated ECR image publishing using GitHub Actions and OIDC.
-- CloudWatch alarms and SNS notifications.
+- Confirm receipt of the test alarm email.
+- Merge Milestone 7 and verify successful GitHub Actions publishing.
+- Verify commit SHA tags in both ECR repositories.
 - Production PDF and additional end-to-end testing.
 - Final service-count and rubric verification.
 - Complete deployment, teardown, and AI usage documentation.

@@ -26,3 +26,9 @@ variable "logout_urls" {
   type        = list(string)
   default     = ["http://localhost:5173/"]
 }
+
+variable "alert_email" {
+  description = "Email address for StudyBuddy monitoring alerts"
+  type        = string
+  default     = "ila18@pitt.edu"
+}
