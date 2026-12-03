@@ -22,7 +22,7 @@ data "aws_iam_policy_document" "github_assume_role" {
     condition {
       test     = "StringEquals"
       variable = "token.actions.githubusercontent.com:sub"
-      values   = ["repo:Nscook19/StudyBuddy:ref:refs/heads/main"]
+      values   = ["repo:Nscook19@146005740/StudyBuddy@1444754814:ref:refs/heads/main"]
     }
   }
 }
