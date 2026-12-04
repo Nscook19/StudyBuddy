@@ -324,6 +324,9 @@ are not comprehensive outage detection.
 AI-generated flashcards should be reviewed against the original study
 material for accuracy.
 
+## AI Usage
+ChatGPT and GitHub Copilot were used to assist with frontend and backend development, Terraform configuration, GitHub Actions workflows, debugging, testing, and documentation. The project team reviewed and tested AI-assisted changes and made the final implementation and architectural decisions.
+
 ## Project Status
 
 See [PROJECT_STATUS.md](PROJECT_STATUS.md) for milestone progress.
