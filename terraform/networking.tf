@@ -13,6 +13,14 @@ data "aws_subnets" "default" {
     name   = "default-for-az"
     values = ["true"]
   }
+
+  filter {
+    name = "availability-zone"
+    values = [
+      aws_subnet.private_a.availability_zone,
+      aws_subnet.private_b.availability_zone
+    ]
+  }
 }
 
 # AWS-managed CloudFront prefix list.
