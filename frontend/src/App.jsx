@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react'
 import { authConfigured, getAccessToken, getSignedInUser, signIn, signOutUser } from './auth'
 
 const COUNTS = [
-  { value: 'auto', label: 'AI Recommended', detail: 'Automatically choose up to 20 flashcards' },
   { value: '5', label: '5 cards' },
   { value: '10', label: '10 cards' },
   { value: '20', label: '20 cards' },
@@ -36,7 +35,7 @@ export default function App() {
   const [authLoading, setAuthLoading] = useState(true)
   const [authError, setAuthError] = useState('')
   const [mode, setMode] = useState('pdf')
-  const [count, setCount] = useState('auto')
+  const [count, setCount] = useState('5')
   const [topic, setTopic] = useState('')
   const [notes, setNotes] = useState('')
   const [pdf, setPdf] = useState(null)
@@ -266,14 +265,13 @@ export default function App() {
                 <span className="field-note">Try a specific topic for better questions.</span>
               </label>
             )}
-            <div className="settings-header"><div><h3>How many flashcards?</h3><p>{count === 'auto' ? 'Automatically choose up to 20 flashcards.' : `Aim for ${count} flashcards.`}</p></div></div>
+            <div className="settings-header"><div><h3>How many flashcards?</h3><p>Aim for {count} flashcards.</p></div></div>
             <div className="count-options" role="radiogroup" aria-label="Number of flashcards">
               {COUNTS.map((option) => (
                 <label className={`count-option ${count === option.value ? 'chosen' : ''}`} key={option.value}>
                   <input type="radio" name="count" checked={count === option.value} onChange={() => setCount(option.value)} value={option.value} />
                   <span className="radio-dot" />
-                  <span className="option-copy"><strong>{option.value === 'auto' ? '✦ ' : ''}{option.label}</strong>{option.detail && <small>{option.detail}</small>}</span>
-                  {option.value === 'auto' && <span className="recommend-pill">Recommended</span>}
+                  <span className="option-copy"><strong>{option.label}</strong></span>
                 </label>
               ))}
             </div>
@@ -304,7 +302,7 @@ export default function App() {
             <button type="button" className="back-link" disabled={saving} onClick={() => { setDeck(null); setError('') }}>← Create another deck</button>
             <span className="step-pill">02 / Study</span>
           </div>
-          <div className="study-title"><span className="eyebrow">READY TO STUDY</span><h1>{deck.title || 'Your flashcards'}</h1><p>{deck.count} flashcards generated {deck.recommended ? '· AI-selected count' : ''}</p>{deck.message && <p className="privacy-note" role="status">{deck.message}</p>}</div>
+          <div className="study-title"><span className="eyebrow">READY TO STUDY</span><h1>{deck.title || 'Your flashcards'}</h1><p>{deck.count} flashcards generated</p>{deck.message && <p className="privacy-note" role="status">{deck.message}</p>}</div>
           <div className="progress-heading"><span>Card {index + 1} of {deck.cards.length}</span><span>{known.length} marked learned</span></div>
           <div className="progress-track"><div style={{ width: `${((index + 1) / deck.cards.length) * 100}%` }} /></div>
           <button type="button" className={`study-card ${flipped ? 'flipped' : ''}`} onClick={() => setFlipped((old) => !old)} aria-label="Flip flashcard">

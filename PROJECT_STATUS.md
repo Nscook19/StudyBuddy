@@ -27,8 +27,8 @@
 ## Milestone 3
 
 Milestone 3 includes a React create/study interface; generation from topics,
-notes, and text-based PDFs; AI-recommended or fixed 5/10/20-card counts;
-and review controls with session progress.
+notes, and text-based PDFs; fixed 5/10/20-card counts with five selected by
+default; and review controls with session progress.
 
 The 19 backend tests, frontend production build, Compose configuration,
 and live topic and Week 5 PDF generation checks passed. Generated facts
