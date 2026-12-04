@@ -15,6 +15,11 @@ variable "domain_prefix" {
   type        = string
 }
 
+variable "image_tag" {
+  description = "Container image tag shared by the backend and LLM; use a CI commit SHA for reproducible deployments."
+  type        = string
+}
+
 variable "callback_urls" {
   description = "Allowed sign-in callback URLs."
   type        = list(string)

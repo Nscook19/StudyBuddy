@@ -166,8 +166,10 @@ builds both container images, and pushes them to ECR with the full commit SHA
 as the tag. No long-lived AWS access keys are required by the workflow.
 
 The existing production deployment uses the `latest` tags. The workflow
-does not overwrite these tags or automatically redeploy ECS. The first
-successful automated publishing run remains to be verified after merge.
+publishes each backend and LLM image with the same commit SHA and does not
+automatically redeploy ECS. Terraform requires an `image_tag`; use the SHA of
+a successful workflow run so both containers are pinned to the intended build
+when reviewing and applying the task definition.
 
 The frontend is built with Vite using the production Cognito configuration,
 uploaded to S3, and served through CloudFront.

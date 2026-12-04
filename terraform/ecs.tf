@@ -12,8 +12,8 @@ resource "aws_ecs_task_definition" "studybuddy" {
   requires_compatibilities = ["FARGATE"]
   network_mode             = "awsvpc"
 
-  cpu    = "2048"
-  memory = "4096"
+  cpu    = "8192"
+  memory = "16384"
 
   execution_role_arn = aws_iam_role.ecs_execution.arn
   task_role_arn      = aws_iam_role.ecs_task.arn
@@ -26,8 +26,10 @@ resource "aws_ecs_task_definition" "studybuddy" {
   container_definitions = jsonencode([
     {
       name      = "llm"
-      image     = "${aws_ecr_repository.llm.repository_url}:latest"
+      image     = "${aws_ecr_repository.llm.repository_url}:${var.image_tag}"
       essential = true
+      cpu       = 6144
+      memory    = 12288
 
       portMappings = [
         {
@@ -59,8 +61,10 @@ resource "aws_ecs_task_definition" "studybuddy" {
     },
     {
       name      = "backend"
-      image     = "${aws_ecr_repository.backend.repository_url}:latest"
+      image     = "${aws_ecr_repository.backend.repository_url}:${var.image_tag}"
       essential = true
+      cpu       = 2048
+      memory    = 4096
 
       portMappings = [
         {

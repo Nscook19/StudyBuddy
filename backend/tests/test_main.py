@@ -182,7 +182,7 @@ def test_chat_sends_message_to_model(monkeypatch):
         assert url == f"{main.LLM_URL}/v1/chat/completions"
         assert json["messages"] == [{"role": "user", "content": "Say hello"}]
         assert json["model"] == main.MODEL_NAME
-        assert timeout == 120
+        assert timeout == main.LLM_TIMEOUT_SECONDS
         return httpx.Response(
             200,
             json={

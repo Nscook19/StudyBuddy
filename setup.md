@@ -48,10 +48,10 @@ terraform init
 terraform validate
 terraform state list
 terraform output
-terraform plan -var="domain_prefix=studybuddy-nscook19-2026"
+terraform plan -var="domain_prefix=studybuddy-nscook19-2026" -var="image_tag=<commit-sha>"
 ```
 
-The domain prefix was used previously; confirm it's still current. **Do not run `terraform apply` or `terraform destroy` without coordinating**, since this is shared infrastructure.
+Use the SHA from a successful GitHub Actions run that published both container images. The domain prefix was used previously; confirm it's still current. **Do not run `terraform apply` or `terraform destroy` without coordinating**, since this is shared infrastructure.
 
 ## 5. Show GitHub Actions for the demo
 

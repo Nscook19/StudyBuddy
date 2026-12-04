@@ -3,6 +3,8 @@
 import io
 import json
 import re
+from concurrent.futures import ThreadPoolExecutor
+from threading import Event
 
 import httpx
 import pytest
@@ -245,3 +247,46 @@ def test_model_timeout_is_distinct(monkeypatch):
 
     assert response.status_code == 504
     assert "timed out" in response.json()["detail"]
+
+
+def test_model_request_uses_gateway_safe_timeout_and_sufficient_output_tokens(monkeypatch):
+    def fake_post(url, json, timeout):
+        assert timeout == main.LLM_TIMEOUT_SECONDS
+        assert timeout < 120
+        assert json["max_tokens"] == main.MAX_OUTPUT_TOKENS
+        return httpx.Response(
+            200,
+            json={"choices": [{"message": {"content": card_array(5)}}]},
+            request=httpx.Request("POST", url),
+        )
+
+    monkeypatch.setattr(main.httpx, "post", fake_post)
+
+    assert main.model_text("Make flashcards.") == card_array(5)
+
+
+def test_health_remains_responsive_during_model_inference(monkeypatch):
+    inference_started = Event()
+    release_inference = Event()
+
+    def slow_model(prompt):
+        inference_started.set()
+        release_inference.wait(timeout=5)
+        return card_array(5)
+
+    monkeypatch.setattr(main, "model_text", slow_model)
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        generation = executor.submit(
+            client.post,
+            "/generate",
+            data={"mode": "topic", "topic": "Amazon ECS and AWS Fargate", "count": "5"},
+        )
+        try:
+            assert inference_started.wait(timeout=2)
+            health = executor.submit(client.get, "/health")
+            health_responsive = health.result(timeout=1).status_code == 200
+        finally:
+            release_inference.set()
+
+        assert health_responsive
+        assert generation.result(timeout=5).status_code == 200

@@ -8,6 +8,28 @@ const COUNTS = [
   { value: '20', label: '20 cards' },
 ]
 
+async function readApiJson(response, fallback) {
+  let result
+  if (response.headers.get('content-type')?.includes('application/json')) {
+    try {
+      result = await response.json()
+    } catch {
+      result = null
+    }
+  }
+
+  if (!response.ok) {
+    if (response.status === 504) {
+      throw new Error('The model took too long to respond. Try a shorter PDF or fewer cards, then try again.')
+    }
+    if (typeof result?.detail === 'string') throw new Error(result.detail)
+    throw new Error(response.status >= 500 ? `${fallback} (HTTP ${response.status})` : fallback)
+  }
+
+  if (result === undefined || result === null) throw new Error(fallback)
+  return result
+}
+
 export default function App() {
   const [apiStatus, setApiStatus] = useState('Checking…')
   const [authUser, setAuthUser] = useState(null)
@@ -67,8 +89,7 @@ export default function App() {
         const response = await fetch('/api/decks', {
           headers: { Authorization: `Bearer ${token}` },
         })
-        if (!response.ok) throw new Error('Could not load saved decks.')
-        const result = await response.json()
+        const result = await readApiJson(response, 'Could not load saved decks.')
         if (active) setSavedDecks(result)
       } catch (err) {
         if (active) setSavedError(err.message)
@@ -103,8 +124,7 @@ export default function App() {
         },
         body: JSON.stringify({ title: deck.title, cards: deck.cards }),
       })
-      const result = await response.json()
-      if (!response.ok) throw new Error(typeof result.detail === 'string' ? result.detail : 'Could not save deck.')
+      const result = await readApiJson(response, 'Could not save deck.')
       setDeck(old => ({ ...old, ...result }))
       setSavedDecks(old => [...old.filter(item => item.deck_id !== result.deck_id), result])
     } catch (err) {
@@ -161,8 +181,7 @@ export default function App() {
         headers: { Authorization: `Bearer ${accessToken}` },
         body: data,
       })
-      const result = await response.json()
-      if (!response.ok) throw new Error(result.detail || 'Could not generate cards. Please try again.')
+      const result = await readApiJson(response, 'Could not generate cards. Please try again.')
       setDeck(result)
       setIndex(0)
       setFlipped(false)

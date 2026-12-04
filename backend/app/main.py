@@ -18,11 +18,13 @@ from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, UploadF
 from jwt.exceptions import PyJWKClientConnectionError, PyJWKClientError, PyJWTError
 from pydantic import BaseModel, Field
 from pypdf import PdfReader
-
+from starlette.concurrency import run_in_threadpool
 
 
 LLM_URL = os.environ.get("LLM_URL", "http://llm:8000")
 MODEL_NAME = os.environ.get("MODEL_NAME", "qwen3-1.7b")
+LLM_TIMEOUT_SECONDS = 105
+MAX_OUTPUT_TOKENS = 2048
 COGNITO_ISSUER = os.environ.get("COGNITO_ISSUER", "").rstrip("/")
 COGNITO_CLIENT_ID = os.environ.get("COGNITO_CLIENT_ID", "")
 
@@ -52,8 +54,27 @@ MAX_PAGES = 30
 MAX_SOURCE_CHARS = 12000
 
 
+def extract_pdf_text(raw: bytes) -> str:
+    """Extract only the bounded source text used by the generation prompt."""
+    reader = PdfReader(io.BytesIO(raw))
+    if len(reader.pages) > MAX_PAGES:
+        raise HTTPException(status_code=400, detail="PDF must have 30 pages or fewer.")
+
+    sections = []
+    remaining = MAX_SOURCE_CHARS
+    for page in reader.pages:
+        text = (page.extract_text() or "").strip()
+        if text:
+            section = text[:remaining]
+            sections.append(section)
+            remaining -= len(section)
+            if remaining <= 0:
+                break
+    return "\n\n".join(sections)
+
+
 @app.get("/health")
-def health() -> dict:
+async def health() -> dict:
     return {"status": "ok"}
 
 
@@ -143,7 +164,7 @@ def chat(req: ChatRequest, current_user: str = Depends(get_current_user)) -> dic
                 "model": MODEL_NAME,
                 "messages": [{"role": "user", "content": req.message}],
             },
-            timeout=120,
+            timeout=LLM_TIMEOUT_SECONDS,
         )
         resp.raise_for_status()
     except httpx.HTTPError as err:
@@ -175,9 +196,9 @@ def model_text(prompt: str) -> str:
                 "model": MODEL_NAME,
                 "messages": [{"role": "user", "content": prompt}],
                 "temperature": 0.2,
-                "max_tokens": 850,
+                "max_tokens": MAX_OUTPUT_TOKENS,
             },
-            timeout=240,
+            timeout=LLM_TIMEOUT_SECONDS,
         )
         response.raise_for_status()
         text = response.json()["choices"][0]["message"]["content"]
@@ -291,20 +312,12 @@ async def generate(
         if not raw.startswith(b"%PDF-"):
             raise HTTPException(status_code=400, detail="The uploaded file is not a valid PDF.")
         try:
-            reader = PdfReader(io.BytesIO(raw))
-            if len(reader.pages) > MAX_PAGES:
-                raise HTTPException(status_code=400, detail="PDF must have 30 pages or fewer.")
-            sections = []
-            for page in reader.pages:
-                text = (page.extract_text() or "").strip()
-                if text:
-                    sections.append(text)
+            source = await run_in_threadpool(extract_pdf_text, raw)
         except HTTPException:
             raise
         except Exception as err:
             raise HTTPException(status_code=400, detail="Could not read this PDF.") from err
         label = file.filename[:255]
-        source = "\n\n".join(sections)
     elif mode == "notes":
         source = notes.strip()
         label = "Your notes"
@@ -326,7 +339,12 @@ async def generate(
         if requested_count is None
         else requested_count
     )
-    cards = generate_cards(source, target_count, from_topic=(mode == "topic"))
+    cards = await run_in_threadpool(
+        generate_cards,
+        source,
+        target_count,
+        from_topic=(mode == "topic"),
+    )
     message = None
     if len(cards) < target_count:
         kind = "recommended" if requested_count is None else "requested"

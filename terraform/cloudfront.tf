@@ -27,7 +27,7 @@ resource "aws_cloudfront_distribution" "studybuddy" {
 
     vpc_origin_config {
       vpc_origin_id            = aws_cloudfront_vpc_origin.backend.id
-      origin_read_timeout      = 60
+      origin_read_timeout      = 120
       origin_keepalive_timeout = 5
     }
   }
