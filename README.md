@@ -16,6 +16,18 @@ save decks for future study sessions.
 
 https://d26ysrf97tsalg.cloudfront.net/
 
+## Verified Deployment
+
+As of December 4, 2026, ECS task definition revision 3 runs one task with
+8192 CPU units (8 vCPU) and 16384 MiB (16 GiB). The LLM container has 6144
+CPU units and 12288 MiB; FastAPI has 2048 CPU units and 4096 MiB.
+
+The deployed backend and LLM images both use commit SHA
+`f28abb81b13249ff1b13b298b85881667ab87818`. The latest repository commit is
+`7979b0ccc8713bb58103cd80048c27433fbe0679`; its GitHub Actions run succeeded
+and published SHA-tagged images, but that SHA is not the image currently
+running in ECS.
+
 ## Architecture Diagram
 
 ```mermaid
@@ -86,6 +98,12 @@ flowchart TD
 11. CloudWatch evaluates ECS CPU and load balancer target health metrics.
 12. SNS sends alarm and recovery notifications to the subscribed email address.
 
+The internal ALB uses private subnets in `us-east-1a` and `us-east-1b`.
+ECS uses default public subnets in those same zones and assigns each task a
+public IP. The selected subnets have an active default route to the internet
+gateway; no NAT gateway is used. The existing diagram still needs its AZ
+labels updated by the assigned team member.
+
 ## AWS Services
 
 | Service | Role | Why We Chose It |
@@ -94,9 +112,9 @@ flowchart TD
 | Amazon DynamoDB | Persistent flashcard decks | Serverless storage with user-based partition keys and no database server to manage. |
 | Amazon ECR | Backend and LLM container images | Native integration with ECS instead of an external container registry. |
 | Amazon ECS with Fargate | Runs FastAPI and Qwen3 containers | Runs our containers without managing EC2 servers. |
-| Elastic Load Balancing | Routes requests to FastAPI | Provides managed routing and health checks for the backend. |
+| Elastic Load Balancing | Routes requests to FastAPI | Managed listener routing and health checks instead of exposing task IPs or implementing routing in the application. |
 | Amazon S3 | Stores the React production build | Static frontend hosting without a dedicated web server. |
-| Amazon CloudFront | HTTPS delivery and private API routing | Provides a single public endpoint for the frontend and backend. |
+| Amazon CloudFront | HTTPS delivery and private API routing | One HTTPS endpoint with private S3 and VPC origins instead of separately exposing the frontend and API. |
 | Amazon CloudWatch | Container logging and CPU/target health alarms | AWS-native monitoring instead of running a separate monitoring server. |
 | Amazon SNS | Email notifications for CloudWatch alarms | Managed notification delivery instead of building an email alert service. |
 | AWS IAM | Infrastructure and application permissions | Provides scoped permissions without embedding AWS credentials in containers. |
@@ -106,6 +124,18 @@ counted independently toward the required nine-service minimum.
 
 CloudWatch qualifies through its configured metric alarms. SNS provides
 notification delivery, bringing the intended qualifying service count to nine.
+
+### IAM permissions
+
+The ECS task role is separate from the execution role and grants the
+application only DynamoDB `PutItem` and `Query` on the StudyBuddy decks table.
+The execution role uses AWS-managed `AmazonECSTaskExecutionRolePolicy` for
+image pulls and CloudWatch logs. That managed policy has broad resource
+permissions beyond this stack; replacing it with a custom policy scoped to
+the two ECR repositories and the log group would improve least privilege.
+GitHub Actions can assume its publishing role only for this repository's
+`main` branch. Its ECR publishing actions are scoped to the two repositories;
+`ecr:GetAuthorizationToken` uses `Resource = "*"` because ECR requires it.
 
 ## Technology Stack
 
@@ -141,21 +171,97 @@ docker compose down
 
 Application-specific AWS infrastructure is defined in the `terraform`
 directory. The deployment reuses the existing default VPC and shared
-Terraform state backend.
+Terraform state backend. These instructions target the shared AWS account
+`430313600954` in `us-east-1`. The configured remote-state bucket
+`studybuddy-tfstate-430313600954` and the GitHub OIDC provider must already
+exist; this project stack does not create them. A different AWS account also
+requires adapting the account-specific backend and GitHub Actions settings.
 
-Initialize and validate Terraform:
+### First deployment
 
 ```bash
 cd terraform
 terraform init
 terraform validate
-terraform plan -var="domain_prefix=studybuddy-nscook19-2026"
 ```
 
-Review all Terraform plans before applying changes. Coordinate deployments
-with both project members because the Terraform state is shared.
+The ECS task definition requires the same `image_tag` to exist in both ECR
+repositories before the full deployment. For a new stack in the shared
+account, create the repositories and GitHub publishing role first. This
+one-time targeted apply is only needed if they do not already exist:
 
-The initial backend and LLM images were pushed to ECR manually.
+```bash
+terraform plan -out=bootstrap.tfplan \
+  -target=aws_ecr_repository.backend \
+  -target=aws_ecr_repository.llm \
+  -target=aws_iam_role.github_actions \
+  -target=aws_iam_role_policy.github_ecr_publish \
+  -var="domain_prefix=studybuddy-nscook19-2026" \
+  -var="image_tag=bootstrap"
+terraform apply bootstrap.tfplan
+```
+
+After bootstrap, trigger the image-publishing workflow and wait for the
+`publish-images` job to succeed. Push the desired source commit to `main`; if
+it was already pushed, rerun its workflow after bootstrap (for example,
+`gh run rerun <run-id> --repo Nscook19/StudyBuddy`). The workflow pushes both
+images with that commit's full SHA. Verify the tag exists in both
+repositories, then plan and apply the full stack with that SHA:
+
+```bash
+IMAGE_TAG=<successful-commit-sha>
+aws ecr describe-images --repository-name studybuddy-backend --image-ids imageTag="$IMAGE_TAG"
+aws ecr describe-images --repository-name studybuddy-llm --image-ids imageTag="$IMAGE_TAG"
+terraform plan -out=studybuddy.tfplan \
+  -var="domain_prefix=studybuddy-nscook19-2026" \
+  -var="image_tag=$IMAGE_TAG"
+terraform apply studybuddy.tfplan
+```
+
+Review the plan and coordinate changes with both project members because the
+Terraform state is shared. Do not use a tag until both image pushes succeed.
+
+### Publish the frontend
+
+After the full apply, build with the deployed Cognito settings, sync the
+build to the private frontend bucket, and invalidate CloudFront:
+
+```bash
+cd ..
+export VITE_COGNITO_USER_POOL_ID="$(terraform -chdir=terraform output -raw user_pool_id)"
+export VITE_COGNITO_CLIENT_ID="$(terraform -chdir=terraform output -raw client_id)"
+export VITE_COGNITO_DOMAIN="$(terraform -chdir=terraform output -raw cognito_domain)"
+CLOUDFRONT_URL="$(terraform -chdir=terraform output -raw cloudfront_url)"
+export VITE_COGNITO_CALLBACK_URL="$CLOUDFRONT_URL/"
+export VITE_COGNITO_LOGOUT_URL="$CLOUDFRONT_URL/"
+npm --prefix frontend run build
+
+FRONTEND_BUCKET="$(terraform -chdir=terraform output -raw frontend_bucket_name)"
+DISTRIBUTION_ID="$(terraform -chdir=terraform output -raw cloudfront_distribution_id)"
+aws s3 sync frontend/dist "s3://$FRONTEND_BUCKET" --delete
+aws cloudfront create-invalidation --distribution-id "$DISTRIBUTION_ID" --paths "/*"
+aws cloudfront wait distribution-deployed --id "$DISTRIBUTION_ID"
+```
+
+### Teardown
+
+Export any data you need first. The destroy plan permanently deletes saved
+DynamoDB decks and Cognito users. The Terraform S3 bucket has
+`force_destroy = true`, so its frontend files are deleted; the ECR
+repositories have `force_delete = true`, so their images are deleted too.
+Review the destroy plan carefully and coordinate with both project members:
+
+```bash
+cd terraform
+terraform plan -destroy -out=studybuddy-destroy.tfplan \
+  -var="domain_prefix=studybuddy-nscook19-2026" \
+  -var="image_tag=<currently-deployed-commit-sha>"
+terraform apply studybuddy-destroy.tfplan
+```
+
+The shared remote-state bucket and state key are not managed by this stack;
+destroy updates the state but does not remove that backend. **Do not manually
+delete the shared bucket or state file.**
 
 ## GitHub Actions Image Publishing
 
@@ -165,11 +271,10 @@ checks pass, it assumes a Terraform-managed IAM role through GitHub OIDC,
 builds both container images, and pushes them to ECR with the full commit SHA
 as the tag. No long-lived AWS access keys are required by the workflow.
 
-The existing production deployment uses the `latest` tags. The workflow
-publishes each backend and LLM image with the same commit SHA and does not
-automatically redeploy ECS. Terraform requires an `image_tag`; use the SHA of
-a successful workflow run so both containers are pinned to the intended build
-when reviewing and applying the task definition.
+The workflow publishes backend and LLM images with the same commit SHA and
+does not automatically redeploy ECS. The deployed SHA is recorded above;
+the latest repository commit is not necessarily the image currently running.
+Terraform requires an `image_tag` for future deployments.
 
 The frontend is built with Vite using the production Cognito configuration,
 uploaded to S3, and served through CloudFront.
@@ -203,18 +308,18 @@ are not comprehensive outage detection.
 
 ## Testing
 
-- Backend automated tests passed during Milestone 5.
+- Current backend test suite: 32 tests passed.
 - React production build passed.
 - Production API health check passed.
 - Production authentication and topic-based flashcard generation passed.
+- Production generation successfully returned five- and ten-card decks.
+- Larger PDF requests may still time out; the frontend displays a user-friendly
+  timeout message instead of a JSON parsing error.
 - Saving and retrieving decks in production passed.
 - Persistence after refresh and signing back in passed.
 - CloudWatch-to-SNS simulated alarm action passed.
 - Production API health passed after the monitoring test.
-- Terraform validation passed and the final plan reported no changes.
-
-Production PDF testing and additional end-to-end validation are planned
-for Milestone 8.
+- Terraform formatting and validation passed.
 
 AI-generated flashcards should be reviewed against the original study
 material for accuracy.

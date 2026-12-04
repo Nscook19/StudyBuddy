@@ -1,8 +1,8 @@
 # Study Buddy - Project Status
 
-**Last updated:** December 3, 2026
+**Last updated:** December 4, 2026
 
-**Progress:** 7 of 8 milestones implemented; Milestone 7 pending merge and final verification.
+**Progress:** 7 of 8 milestones complete; final demo preparation is in progress.
 
 | # | Milestone | Status |
 |---|---|---|
@@ -12,8 +12,8 @@
 | 4 | Cognito sign-up/login and authenticated requests | Complete |
 | 5 | DynamoDB persistence and per-user decks | Complete |
 | 6 | AWS deployment using Terraform, create architecture diagram and put it in README | Complete |
-| 7 | Image publishing and monitoring | Implemented - pending merge and verification |
-| 8 | End-to-end validation and final demo | Not started |
+| 7 | Image publishing and monitoring | Complete - deployed and verified |
+| 8 | End-to-end validation and final demo | In progress |
 
 | # | Demo Structure | Assigned | Description |
 |---|---|---|---|
@@ -24,15 +24,21 @@
 | 5 | Infrastructure & Automation | Ilya | Walk through part of your Terraform and show a GitHub Actions run building and pushing your image |
 | 6 | Challenges & Learnings | Ilya | Briefly discuss any challenges you faced |
 
+**Presentation format:** Confirm whether the group is presenting in person or
+submitting a video. For an in-person presentation, both members should speak;
+plan for roughly 10 minutes plus questions. A submitted video must be no
+longer than 10 minutes.
+
 ## Milestone 3
 
 Milestone 3 includes a React create/study interface; generation from topics,
 notes, and text-based PDFs; fixed 5/10/20-card counts with five selected by
 default; and review controls with session progress.
 
-The 19 backend tests, frontend production build, Compose configuration,
-and live topic and Week 5 PDF generation checks passed. Generated facts
-should be reviewed against the source material.
+Five- and ten-card generation have succeeded in production. Larger PDF
+requests may time out; the interface displays a user-friendly timeout error.
+The current backend suite has 32 passing tests, and the frontend production
+build passes. Generated facts should be reviewed against the source material.
 
 ## Milestone 4
 
@@ -53,7 +59,7 @@ Milestone 5 adds DynamoDB persistence and per-user flashcard decks.
 - User IDs derived from validated Cognito access tokens.
 - Frontend saved-deck interface.
 - Deck persistence across refreshes and login sessions.
-- 30 backend automated tests passed.
+- Current backend automated test suite: 32 passed.
 - Frontend production build passed.
 
 Milestone 5 was merged into main.
@@ -76,6 +82,11 @@ Milestone 6 deploys StudyBuddy to AWS using Terraform.
 ### Production Verification
 
 - ECS containers and load balancer target healthy.
+- One ECS task running with 8 vCPU and 16 GB memory; LLM allocation is
+  6 vCPU/12 GB and FastAPI allocation is 2 vCPU/4 GB.
+- ECS uses public default subnets in `us-east-1a` and `us-east-1b`, matching
+  the internal ALB's private subnet Availability Zones. Public IP assignment
+  and the default route to the internet gateway are enabled.
 - Public HTTPS frontend successfully deployed.
 - Backend API health endpoint passed.
 - Cognito authentication passed.
@@ -98,14 +109,8 @@ Milestone 6 was merged into main.
 - Both alarms observed in the OK state.
 - Simulated CPU alarm successfully executed the SNS action.
 - Production API health check passed after the test.
-- Terraform validation passed; final plan reported no changes.
+- Terraform validation passed.
 
-### Remaining Work
-
-- Confirm receipt of the test alarm email.
-- Merge Milestone 7 and verify successful GitHub Actions publishing.
-- Verify commit SHA tags in both ECR repositories.
-- Production PDF and additional end-to-end testing.
-- Final service-count and rubric verification.
-- Complete deployment, teardown, and AI usage documentation.
-- Final demo preparation.
+Milestone 7 was merged, deployed, and its GitHub Actions image publishing
+workflow succeeded. See the README's Verified Deployment section for the
+running image SHA and the latest source commit SHA; they are different.
