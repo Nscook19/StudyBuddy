@@ -48,11 +48,11 @@ flowchart TD
     IAM["AWS IAM Roles"]
 
     subgraph VPC["AWS VPC"]
-        subgraph Private["Private Subnets"]
+        subgraph Private["Private Subnets - us-east-1a and us-east-1b"]
             ALB["Internal Application Load Balancer"]
         end
 
-        subgraph Public["Existing Public Subnets"]
+        subgraph Public["Existing Public Subnets - us-east-1a and us-east-1b"]
             subgraph ECS["Amazon ECS - Fargate Task"]
                 API["FastAPI Backend - Port 8080"]
                 LLM["Qwen3 llama.cpp - Port 8000"]
@@ -101,8 +101,7 @@ flowchart TD
 The internal ALB uses private subnets in `us-east-1a` and `us-east-1b`.
 ECS uses default public subnets in those same zones and assigns each task a
 public IP. The selected subnets have an active default route to the internet
-gateway; no NAT gateway is used. The existing diagram still needs its AZ
-labels updated by the assigned team member.
+gateway; no NAT gateway is used.
 
 ## AWS Services
 
